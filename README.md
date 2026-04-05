@@ -1,4 +1,4 @@
-# ASCII Filter
+# ASCII-ify
 
 An early Windows prototype for a real-time external ASCII display filter.
 
