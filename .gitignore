@@ -1,0 +1,11 @@
+build/
+*.sln
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+*.dir/
+*.obj
+*.pdb
+*.ilk
+*.idb
+*.log
