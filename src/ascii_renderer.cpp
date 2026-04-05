@@ -20,7 +20,27 @@ cbuffer FrameConstants : register(b0)
     float2 SourceSize;
     uint2 GridSize;
     uint GlyphCount;
-    uint Padding0;
+    uint GlyphVertical;
+    uint GlyphHorizontal;
+    uint GlyphSlash;
+    uint GlyphBackslash;
+    uint GlyphCross;
+    uint GlyphDiagonalCross;
+    uint GlyphCenterBlob;
+    uint GlyphRing;
+    uint GlyphTexture;
+    uint GlyphTopHalf;
+    uint GlyphBottomHalf;
+    uint GlyphLeftHalf;
+    uint GlyphRightHalf;
+    uint GlyphCornerTopLeft;
+    uint GlyphCornerTopRight;
+    uint GlyphCornerBottomLeft;
+    uint GlyphCornerBottomRight;
+    uint GlyphSolidBlock;
+    uint GlyphHollowBlock;
+    uint GlyphTextureBlock;
+    uint Padding2;
     float2 InvGridSize;
     float2 CellPixelSize;
     float CenterMarkerSize;
@@ -72,7 +92,27 @@ cbuffer FrameConstants : register(b0)
     float2 SourceSize;
     uint2 GridSize;
     uint GlyphCount;
-    uint Padding0;
+    uint GlyphVertical;
+    uint GlyphHorizontal;
+    uint GlyphSlash;
+    uint GlyphBackslash;
+    uint GlyphCross;
+    uint GlyphDiagonalCross;
+    uint GlyphCenterBlob;
+    uint GlyphRing;
+    uint GlyphTexture;
+    uint GlyphTopHalf;
+    uint GlyphBottomHalf;
+    uint GlyphLeftHalf;
+    uint GlyphRightHalf;
+    uint GlyphCornerTopLeft;
+    uint GlyphCornerTopRight;
+    uint GlyphCornerBottomLeft;
+    uint GlyphCornerBottomRight;
+    uint GlyphSolidBlock;
+    uint GlyphHollowBlock;
+    uint GlyphTextureBlock;
+    uint Padding2;
     float2 InvGridSize;
     float2 CellPixelSize;
     float CenterMarkerSize;
@@ -93,30 +133,267 @@ struct VSOut
     float2 cellUvMax : TEXCOORD2;
 };
 
-float3 SampleCellColor(float2 minUv, float2 maxUv)
+float Luminance(float3 color)
 {
-    const float2 centerUv = (minUv + maxUv) * 0.5f;
-    return SourceTexture.SampleLevel(LinearClampSampler, centerUv, 0).rgb;
+    return dot(color, float3(0.299f, 0.587f, 0.114f));
 }
 
-float3 BoostColor(float3 color, float saturationBoost, float brightnessScale)
+float3 SampleCellPoint(float2 minUv, float2 maxUv, float2 samplePoint)
 {
-    const float luminance = dot(color, float3(0.299f, 0.587f, 0.114f));
+    const float2 uv = lerp(minUv, maxUv, samplePoint);
+    return SourceTexture.SampleLevel(LinearClampSampler, uv, 0).rgb;
+}
+
+float Max4(float a, float b, float c, float d)
+{
+    return max(max(a, b), max(c, d));
+}
+
+float SecondLargest4(float a, float b, float c, float d)
+{
+    const float abMax = max(a, b);
+    const float abMin = min(a, b);
+    const float cdMax = max(c, d);
+    const float cdMin = min(c, d);
+    return max(min(abMax, cdMax), max(abMin, cdMin));
+}
+
+float3 BoostColor(float3 color)
+{
+    const float luminance = Luminance(color);
+    const float maxChannel = max(max(color.r, color.g), color.b);
+    const float minChannel = min(min(color.r, color.g), color.b);
+    const float chroma = maxChannel - minChannel;
     const float3 grayscale = luminance.xxx;
-    return saturate(lerp(grayscale, color, saturationBoost) * brightnessScale);
+
+    // Keep low-saturation colors close to the source so skin tones and warm neutrals
+    // do not clip toward yellow, while still giving darker cells a small lift.
+    const float saturationBoost = 1.0f + saturate(chroma * 1.4f) * 0.06f;
+    const float brightnessLift = (1.0f - luminance) * 0.06f;
+    return saturate(lerp(grayscale, color, saturationBoost) + brightnessLift.xxx);
 }
 
 float4 main(VSOut input) : SV_Target
 {
-    const float3 averageColor = SampleCellColor(input.cellUvMin, input.cellUvMax);
-    const float luminance = saturate(dot(averageColor, float3(0.299f, 0.587f, 0.114f)));
-    const uint glyphIndex = min(GlyphCount - 1, (uint)round(luminance * (GlyphCount - 1)));
+    const float2 p00 = float2(1.0f / 6.0f, 1.0f / 6.0f);
+    const float2 p10 = float2(3.0f / 6.0f, 1.0f / 6.0f);
+    const float2 p20 = float2(5.0f / 6.0f, 1.0f / 6.0f);
+    const float2 p01 = float2(1.0f / 6.0f, 3.0f / 6.0f);
+    const float2 p11 = float2(3.0f / 6.0f, 3.0f / 6.0f);
+    const float2 p21 = float2(5.0f / 6.0f, 3.0f / 6.0f);
+    const float2 p02 = float2(1.0f / 6.0f, 5.0f / 6.0f);
+    const float2 p12 = float2(3.0f / 6.0f, 5.0f / 6.0f);
+    const float2 p22 = float2(5.0f / 6.0f, 5.0f / 6.0f);
+
+    const float3 s00 = SampleCellPoint(input.cellUvMin, input.cellUvMax, p00);
+    const float3 s10 = SampleCellPoint(input.cellUvMin, input.cellUvMax, p10);
+    const float3 s20 = SampleCellPoint(input.cellUvMin, input.cellUvMax, p20);
+    const float3 s01 = SampleCellPoint(input.cellUvMin, input.cellUvMax, p01);
+    const float3 s11 = SampleCellPoint(input.cellUvMin, input.cellUvMax, p11);
+    const float3 s21 = SampleCellPoint(input.cellUvMin, input.cellUvMax, p21);
+    const float3 s02 = SampleCellPoint(input.cellUvMin, input.cellUvMax, p02);
+    const float3 s12 = SampleCellPoint(input.cellUvMin, input.cellUvMax, p12);
+    const float3 s22 = SampleCellPoint(input.cellUvMin, input.cellUvMax, p22);
+
+    const float l00 = Luminance(s00);
+    const float l10 = Luminance(s10);
+    const float l20 = Luminance(s20);
+    const float l01 = Luminance(s01);
+    const float l11 = Luminance(s11);
+    const float l21 = Luminance(s21);
+    const float l02 = Luminance(s02);
+    const float l12 = Luminance(s12);
+    const float l22 = Luminance(s22);
+
+    const float3 averageColor = (s00 + s10 + s20 + s01 + s11 + s21 + s02 + s12 + s22) / 9.0f;
+    const float averageLuminance = saturate((l00 + l10 + l20 + l01 + l11 + l21 + l02 + l12 + l22) / 9.0f);
+    const float minLuminance = min(min(min(l00, l10), min(l20, l01)), min(min(l11, l21), min(l02, min(l12, l22))));
+    const float maxLuminance = max(max(max(l00, l10), max(l20, l01)), max(max(l11, l21), max(l02, max(l12, l22))));
+    const float contrast = maxLuminance - minLuminance;
+
+    const float3 topHalfColor = (s00 + s10 + s20 + s01 + s11 + s21) / 6.0f;
+    const float3 bottomHalfColor = (s01 + s11 + s21 + s02 + s12 + s22) / 6.0f;
+    const float3 leftHalfColor = (s00 + s10 + s01 + s11 + s02 + s12) / 6.0f;
+    const float3 rightHalfColor = (s10 + s20 + s11 + s21 + s12 + s22) / 6.0f;
+    const float3 mainDiagonalColor = (s00 + s11 + s22) / 3.0f;
+    const float3 antiDiagonalColor = (s20 + s11 + s02) / 3.0f;
+    const float3 nonMainDiagonalColor = (s10 + s20 + s01 + s21 + s02 + s12) / 6.0f;
+    const float3 nonAntiDiagonalColor = (s00 + s10 + s01 + s21 + s12 + s22) / 6.0f;
+
+    const float topHalf = (l00 + l10 + l20 + l01 + l11 + l21) / 6.0f;
+    const float bottomHalf = (l01 + l11 + l21 + l02 + l12 + l22) / 6.0f;
+    const float leftHalf = (l00 + l10 + l01 + l11 + l02 + l12) / 6.0f;
+    const float rightHalf = (l10 + l20 + l11 + l21 + l12 + l22) / 6.0f;
+
+    const float centerColumn = (l10 + l11 + l12) / 3.0f;
+    const float outerColumns = (l00 + l01 + l02 + l20 + l21 + l22) / 6.0f;
+    const float centerRow = (l01 + l11 + l21) / 3.0f;
+    const float outerRows = (l00 + l10 + l20 + l02 + l12 + l22) / 6.0f;
+    const float mainDiagonal = (l00 + l11 + l22) / 3.0f;
+    const float antiDiagonal = (l20 + l11 + l02) / 3.0f;
+    const float nonMainDiagonal = (l10 + l20 + l01 + l21 + l02 + l12) / 6.0f;
+    const float nonAntiDiagonal = (l00 + l10 + l01 + l21 + l12 + l22) / 6.0f;
+    const float edgeAverage = (l00 + l10 + l20 + l01 + l21 + l02 + l12 + l22) / 8.0f;
+
+    const float3 centerColumnColor = (s10 + s11 + s12) / 3.0f;
+    const float3 centerRowColor = (s01 + s11 + s21) / 3.0f;
+    const float3 edgeColor = (s00 + s10 + s20 + s01 + s21 + s02 + s12 + s22) / 8.0f;
+    const float3 cornerTopLeftColor = (s00 + s10 + s01 + s11) / 4.0f;
+    const float3 cornerTopRightColor = (s10 + s20 + s11 + s21) / 4.0f;
+    const float3 cornerBottomLeftColor = (s01 + s11 + s02 + s12) / 4.0f;
+    const float3 cornerBottomRightColor = (s11 + s21 + s12 + s22) / 4.0f;
+
+    const float cornerTopLeft = (l00 + l10 + l01 + l11) / 4.0f;
+    const float cornerTopRight = (l10 + l20 + l11 + l21) / 4.0f;
+    const float cornerBottomLeft = (l01 + l11 + l02 + l12) / 4.0f;
+    const float cornerBottomRight = (l11 + l21 + l12 + l22) / 4.0f;
+
+    const float verticalEnergy =
+        max(abs(leftHalf - rightHalf), abs(centerColumn - outerColumns) * 0.9f) +
+        length(leftHalfColor - rightHalfColor) * 0.25f;
+    const float horizontalEnergy =
+        max(abs(topHalf - bottomHalf), abs(centerRow - outerRows) * 0.9f) +
+        length(topHalfColor - bottomHalfColor) * 0.25f;
+    const float backslashEnergy =
+        abs(mainDiagonal - nonMainDiagonal) +
+        length(mainDiagonalColor - nonMainDiagonalColor) * 0.25f;
+    const float slashEnergy =
+        abs(antiDiagonal - nonAntiDiagonal) +
+        length(antiDiagonalColor - nonAntiDiagonalColor) * 0.25f;
+    const float crossEnergy = min(abs(centerColumn - outerColumns), abs(centerRow - outerRows)) + contrast * 0.12f;
+    const float diagonalCrossEnergy = min(abs(mainDiagonal - nonMainDiagonal), abs(antiDiagonal - nonAntiDiagonal)) + contrast * 0.12f;
+    const float centerDeviation = abs(l11 - ((l10 + l01 + l21 + l12) * 0.25f));
+    const float ringEnergy = abs(((l00 + l10 + l20 + l01 + l21 + l02 + l12 + l22) / 8.0f) - l11);
+    const float textureEnergy =
+        contrast +
+        (abs(l00 - l10) + abs(l10 - l20) + abs(l01 - l11) + abs(l11 - l21) +
+         abs(l02 - l12) + abs(l12 - l22) + abs(l00 - l01) + abs(l01 - l02) +
+         abs(l10 - l11) + abs(l11 - l12) + abs(l20 - l21) + abs(l21 - l22)) / 12.0f;
+    const float dominantOrientation = Max4(verticalEnergy, horizontalEnergy, backslashEnergy, slashEnergy);
+    const float runnerUpOrientation = SecondLargest4(verticalEnergy, horizontalEnergy, backslashEnergy, slashEnergy);
+    const bool stableOrientation =
+        dominantOrientation > 0.105f &&
+        dominantOrientation > runnerUpOrientation * 1.08f;
+
+    const float brightestCorner = Max4(cornerTopLeft, cornerTopRight, cornerBottomLeft, cornerBottomRight);
+    const float secondBrightestCorner = SecondLargest4(cornerTopLeft, cornerTopRight, cornerBottomLeft, cornerBottomRight);
+    const float cornerDominance = brightestCorner - secondBrightestCorner;
+
+    uint glyphIndex = min(GlyphCount - 1, (uint)round(averageLuminance * (GlyphCount - 1)));
+    float3 glyphBaseColor = averageColor;
+
+    if (averageLuminance > 0.90f && contrast < 0.035f)
+    {
+        glyphIndex = GlyphSolidBlock;
+        glyphBaseColor = averageColor;
+    }
+    else if (ringEnergy > 0.19f && contrast > 0.11f)
+    {
+        glyphIndex = GlyphRing;
+        glyphBaseColor = edgeColor;
+    }
+    else if (ringEnergy > 0.135f && contrast > 0.08f)
+    {
+        glyphIndex = GlyphHollowBlock;
+        glyphBaseColor = edgeColor;
+    }
+    else if (centerDeviation > 0.11f && l11 > edgeAverage + 0.05f)
+    {
+        glyphIndex = (centerDeviation > 0.18f || l11 > averageLuminance + 0.09f) ? GlyphSolidBlock : GlyphCenterBlob;
+        glyphBaseColor = s11;
+    }
+    else if (crossEnergy > 0.13f && crossEnergy > diagonalCrossEnergy * 1.05f)
+    {
+        glyphIndex = GlyphCross;
+        glyphBaseColor = (centerColumnColor + centerRowColor) * 0.5f;
+    }
+    else if (diagonalCrossEnergy > 0.13f && diagonalCrossEnergy > crossEnergy * 1.02f)
+    {
+        glyphIndex = GlyphDiagonalCross;
+        glyphBaseColor = (mainDiagonalColor + antiDiagonalColor) * 0.5f;
+    }
+    else if (cornerDominance > 0.055f && contrast > 0.08f)
+    {
+        if (brightestCorner == cornerTopLeft)
+        {
+            glyphIndex = GlyphCornerTopLeft;
+            glyphBaseColor = cornerTopLeftColor;
+        }
+        else if (brightestCorner == cornerTopRight)
+        {
+            glyphIndex = GlyphCornerTopRight;
+            glyphBaseColor = cornerTopRightColor;
+        }
+        else if (brightestCorner == cornerBottomLeft)
+        {
+            glyphIndex = GlyphCornerBottomLeft;
+            glyphBaseColor = cornerBottomLeftColor;
+        }
+        else
+        {
+            glyphIndex = GlyphCornerBottomRight;
+            glyphBaseColor = cornerBottomRightColor;
+        }
+    }
+    else if (stableOrientation)
+    {
+        if (dominantOrientation == verticalEnergy)
+        {
+            const bool useHalfBlock = abs(leftHalf - rightHalf) > 0.045f || verticalEnergy > 0.18f;
+            if (useHalfBlock)
+            {
+                const bool leftDominant = leftHalf >= rightHalf;
+                glyphIndex = leftDominant ? GlyphLeftHalf : GlyphRightHalf;
+                glyphBaseColor = leftDominant ? leftHalfColor : rightHalfColor;
+            }
+            else
+            {
+                glyphIndex = GlyphVertical;
+                glyphBaseColor = centerColumnColor;
+            }
+        }
+        else if (dominantOrientation == horizontalEnergy)
+        {
+            const bool useHalfBlock = abs(topHalf - bottomHalf) > 0.045f || horizontalEnergy > 0.18f;
+            if (useHalfBlock)
+            {
+                const bool topDominant = topHalf >= bottomHalf;
+                glyphIndex = topDominant ? GlyphTopHalf : GlyphBottomHalf;
+                glyphBaseColor = topDominant ? topHalfColor : bottomHalfColor;
+            }
+            else
+            {
+                glyphIndex = GlyphHorizontal;
+                glyphBaseColor = centerRowColor;
+            }
+        }
+        else if (dominantOrientation == backslashEnergy)
+        {
+            glyphIndex = GlyphBackslash;
+            glyphBaseColor = mainDiagonalColor;
+        }
+        else
+        {
+            glyphIndex = GlyphSlash;
+            glyphBaseColor = antiDiagonalColor;
+        }
+    }
+    else if (textureEnergy > 0.21f && contrast > 0.07f)
+    {
+        glyphIndex = GlyphTextureBlock;
+        glyphBaseColor = averageColor;
+    }
+    else if (textureEnergy > 0.16f && contrast > 0.06f)
+    {
+        glyphIndex = GlyphTexture;
+        glyphBaseColor = averageColor;
+    }
 
     const float2 atlasUv = float2((glyphIndex + input.localUv.x) / GlyphCount, input.localUv.y);
     float mask = GlyphAtlas.SampleLevel(LinearClampSampler, atlasUv, 0).r;
     mask = saturate((mask - 0.05f) * 1.25f);
 
-    const float3 foregroundColor = BoostColor(averageColor, 1.85f, 1.30f);
+    const float3 foregroundColor = BoostColor(glyphBaseColor);
     float3 finalColor = foregroundColor * mask;
 
     const float2 center = OutputSize * 0.5f;
@@ -186,6 +463,26 @@ bool AsciiRenderer::Initialize(ID3D11Device* device) {
         ReportRendererFailure(L"AsciiRenderer::Initialize: glyph atlas initialization failed.");
         return false;
     }
+    m_shapeGlyphs.vertical = m_glyphAtlas.FindGlyphIndex(L'|');
+    m_shapeGlyphs.horizontal = m_glyphAtlas.FindGlyphIndex(L'=');
+    m_shapeGlyphs.slash = m_glyphAtlas.FindGlyphIndex(L'/');
+    m_shapeGlyphs.backslash = m_glyphAtlas.FindGlyphIndex(L'\\');
+    m_shapeGlyphs.cross = m_glyphAtlas.FindGlyphIndex(L'+');
+    m_shapeGlyphs.diagonalCross = m_glyphAtlas.FindGlyphIndex(L'x');
+    m_shapeGlyphs.centerBlob = m_glyphAtlas.FindGlyphIndex(L'\u25A0');
+    m_shapeGlyphs.ring = m_glyphAtlas.FindGlyphIndex(L'\u25A3');
+    m_shapeGlyphs.texture = m_glyphAtlas.FindGlyphIndex(L'%');
+    m_shapeGlyphs.topHalf = m_glyphAtlas.FindGlyphIndex(L'\u2580');
+    m_shapeGlyphs.bottomHalf = m_glyphAtlas.FindGlyphIndex(L'\u2584');
+    m_shapeGlyphs.leftHalf = m_glyphAtlas.FindGlyphIndex(L'\u258C');
+    m_shapeGlyphs.rightHalf = m_glyphAtlas.FindGlyphIndex(L'\u2590');
+    m_shapeGlyphs.cornerTopLeft = m_glyphAtlas.FindGlyphIndex(L'\u25E4');
+    m_shapeGlyphs.cornerTopRight = m_glyphAtlas.FindGlyphIndex(L'\u25E5');
+    m_shapeGlyphs.cornerBottomLeft = m_glyphAtlas.FindGlyphIndex(L'\u25E3');
+    m_shapeGlyphs.cornerBottomRight = m_glyphAtlas.FindGlyphIndex(L'\u25E2');
+    m_shapeGlyphs.solidBlock = m_glyphAtlas.FindGlyphIndex(L'\u2588');
+    m_shapeGlyphs.hollowBlock = m_glyphAtlas.FindGlyphIndex(L'\u25A1');
+    m_shapeGlyphs.textureBlock = m_glyphAtlas.FindGlyphIndex(L'\u2593');
     if (!CreateShaders(device)) {
         ReportRendererFailure(L"AsciiRenderer::Initialize: shader creation failed.");
         return false;
@@ -248,7 +545,27 @@ void AsciiRenderer::Render(
     constants->gridSize[0] = m_columns;
     constants->gridSize[1] = m_rows;
     constants->glyphCount = m_glyphAtlas.GetGlyphCount();
-    constants->padding0 = 0;
+    constants->glyphVertical = m_shapeGlyphs.vertical;
+    constants->glyphHorizontal = m_shapeGlyphs.horizontal;
+    constants->glyphSlash = m_shapeGlyphs.slash;
+    constants->glyphBackslash = m_shapeGlyphs.backslash;
+    constants->glyphCross = m_shapeGlyphs.cross;
+    constants->glyphDiagonalCross = m_shapeGlyphs.diagonalCross;
+    constants->glyphCenterBlob = m_shapeGlyphs.centerBlob;
+    constants->glyphRing = m_shapeGlyphs.ring;
+    constants->glyphTexture = m_shapeGlyphs.texture;
+    constants->glyphTopHalf = m_shapeGlyphs.topHalf;
+    constants->glyphBottomHalf = m_shapeGlyphs.bottomHalf;
+    constants->glyphLeftHalf = m_shapeGlyphs.leftHalf;
+    constants->glyphRightHalf = m_shapeGlyphs.rightHalf;
+    constants->glyphCornerTopLeft = m_shapeGlyphs.cornerTopLeft;
+    constants->glyphCornerTopRight = m_shapeGlyphs.cornerTopRight;
+    constants->glyphCornerBottomLeft = m_shapeGlyphs.cornerBottomLeft;
+    constants->glyphCornerBottomRight = m_shapeGlyphs.cornerBottomRight;
+    constants->glyphSolidBlock = m_shapeGlyphs.solidBlock;
+    constants->glyphHollowBlock = m_shapeGlyphs.hollowBlock;
+    constants->glyphTextureBlock = m_shapeGlyphs.textureBlock;
+    constants->padding2 = 0;
     constants->invGridSize[0] = 1.0f / static_cast<float>(m_columns);
     constants->invGridSize[1] = 1.0f / static_cast<float>(m_rows);
     constants->cellPixelSize[0] = static_cast<float>(sourceSize.x) / static_cast<float>(m_columns);
